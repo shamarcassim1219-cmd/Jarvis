@@ -6,11 +6,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object Agent {
     @Volatile var stop = false
 
-    class Result(val text: String, val usedPhone: Boolean)
+    class Result(val text: String, val usedPhone: Boolean, val endsSession: Boolean = false)
 
     private var appsCache: String? = null
 
@@ -33,9 +36,11 @@ object Agent {
         return """You are Jarvis, a friendly voice assistant living on the user's Android phone. The user talks to you by voice and your answers are read aloud, so keep them short, natural and conversational: no markdown, no emoji, no lists.
 Reply language: $language.
 On every step reply with ONE JSON object only:
-{"action":"click|type|scroll_down|scroll_up|back|home|open_app|done","index":0,"text":"","package":"","say":""}
+{"action":"click|type|scroll_down|scroll_up|back|home|open_app|alarm|timer|call|sms|web|flashlight|volume|done","index":0,"text":"","package":"","number":"","body":"","hour":0,"minute":0,"seconds":0,"url":"","say":""}
 - If the user is just chatting or asking a question, answer at once with action done and put your spoken answer in say. Do not touch the phone.
 - If the user wants something done on the phone, do it step by step using the SCREEN list (click = index of element, type = index of an (input) element plus text, open_app = package from INSTALLED APPS). When finished use action done and say in one short sentence what you did.
+- Direct actions need no screen and finish immediately; put a short spoken confirmation in say: alarm (hour 0-23, minute, text = label; work out the time from NOW), timer (seconds), call (number, digits only; opens the dialer), sms (number and body; opens the message composer), web (text = search query, or url), flashlight (text = on or off), volume (index = 0-100 percent).
+- For call or sms you need a phone number. If the user only gave a name, ask for the number using done.
 - If the screen shows the Jarvis app itself, first use home or open_app.
 - Never make payments or transfers and never delete data. Refuse politely using done."""
     }
@@ -54,6 +59,7 @@ On every step reply with ONE JSON object only:
             val svc = JarvisService.instance
             val screen = if (svc != null) svc.readScreen() else "(accessibility is off)"
             val prompt = rules() +
+                "\nNOW: " + SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", Locale.US).format(Date()) +
                 "\nINSTALLED APPS:\n" + appList +
                 "\nCONVERSATION:\n" + chat.joinToString("\n") +
                 "\nGOAL: " + goal +
@@ -78,6 +84,12 @@ On every step reply with ONE JSON object only:
             val idx = o.optInt("index", -1)
             val text = o.optString("text")
             if (action == "done") return Result(say, usedPhone)
+            if (action in Direct.ACTIONS) {
+                val ok = Direct.run(ctx, action, o)
+                step("$n. $action" + (if (ok) "" else " (failed)"))
+                val spoken = if (ok) say else vtr("ඒක කරන්න බැරි වුණා.", "I couldn't do that.")
+                return Result(spoken, false, ok && action in Direct.EXTERNAL)
+            }
             if (svc == null) {
                 return Result(
                     vtr("ෆෝන් එක පාලනය කරන්න Accessibility සක්‍රිය කරන්න ඕනේ.",

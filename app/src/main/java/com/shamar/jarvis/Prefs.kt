@@ -19,6 +19,7 @@ object Prefs {
     var theme by mutableStateOf("system"); private set
     var model by mutableStateOf("gemini-2.5-flash"); private set
     var apiKey by mutableStateOf(""); private set
+    var speed by mutableStateOf(1.0f); private set
     var userName by mutableStateOf(""); private set
     var userEmail by mutableStateOf(""); private set
     var loggedIn by mutableStateOf(false); private set
@@ -29,6 +30,7 @@ object Prefs {
         theme = sp.getString("theme", "system") ?: "system"
         model = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
         apiKey = sp.getString("apiKey", sp.getString("key", "")) ?: ""
+        speed = sp.getFloat("speed", 1.0f)
         userName = sp.getString("userName", "") ?: ""
         userEmail = sp.getString("userEmail", "") ?: ""
         loggedIn = sp.getBoolean("loggedIn", false)
@@ -37,6 +39,7 @@ object Prefs {
     fun updateLang(v: String) { lang = v; sp.edit().putString("lang", v).apply() }
     fun updateTheme(v: String) { theme = v; sp.edit().putString("theme", v).apply() }
     fun updateModel(v: String) { model = v; sp.edit().putString("model", v).apply() }
+    fun updateSpeed(v: Float) { speed = v; sp.edit().putFloat("speed", v).apply() }
     fun updateApiKey(v: String) { apiKey = v; sp.edit().putString("apiKey", v).apply() }
 
     fun login(name: String, email: String) {

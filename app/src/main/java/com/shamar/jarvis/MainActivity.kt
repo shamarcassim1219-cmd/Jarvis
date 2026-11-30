@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Prefs.init(this)
+        History.init(this)
         Brain.init(this)
         setContent {
             JarvisTheme {
@@ -31,15 +32,17 @@ class MainActivity : ComponentActivity() {
                     if (ok) Brain.start()
                     else Toast.makeText(ctx, tr("Microphone අවසරය ඕනේ.", "Microphone permission is needed."), Toast.LENGTH_SHORT).show()
                 }
-                BackHandler(enabled = screen == "settings") { screen = "home" }
+                BackHandler(enabled = screen == "settings" || screen == "history") { screen = "home" }
                 when (screen) {
                     "login" -> LoginScreen { screen = "home" }
                     "settings" -> SettingsScreen(
                         onBack = { screen = "home" },
                         onLogout = { Brain.stop(); screen = "login" }
                     )
+                    "history" -> HistoryScreen(onBack = { screen = "home" })
                     else -> HomeScreen(
                         onSettings = { screen = "settings" },
+                        onHistory = { screen = "history" },
                         onToggle = {
                             if (Brain.active || Brain.state != VState.IDLE) {
                                 Brain.stop()

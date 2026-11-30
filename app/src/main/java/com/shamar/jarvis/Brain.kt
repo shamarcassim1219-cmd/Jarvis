@@ -120,23 +120,25 @@ object Brain {
                 chat.add("User: $text")
                 chat.add("Jarvis: " + r.text)
                 while (chat.size > 12) chat.removeAt(0)
+                if (r.text.isNotBlank()) History.add(text, r.text)
                 if (r.text.isBlank()) {
-                    listen()
+                    if (r.endsSession) stopWith("") else listen()
                 } else if (r.usedPhone) {
                     JarvisService.instance?.bringToFront()
-                    main.postDelayed({ if (active) say(r.text) }, 900)
+                    main.postDelayed({ if (active) say(r.text, false) }, 900)
                 } else {
-                    say(r.text)
+                    say(r.text, r.endsSession)
                 }
             }
         }.start()
     }
 
-    private fun say(t: String) {
+    private fun say(t: String, end: Boolean) {
         reply = t
         state = VState.SPEAKING
         voice.speak(t) {
-            if (active) main.postDelayed({ listen() }, 350) else state = VState.IDLE
+            if (active && !end) main.postDelayed({ listen() }, 350)
+            else { active = false; state = VState.IDLE }
         }
     }
 }

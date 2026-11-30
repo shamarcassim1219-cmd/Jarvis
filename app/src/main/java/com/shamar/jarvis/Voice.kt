@@ -33,6 +33,7 @@ class Voice(private val ctx: Context) {
             val t = tts
             if (t == null || !ttsReady) { done(); return@post }
             t.setLanguage(locale())
+            t.setSpeechRate(Prefs.speed)
             t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) { main.post { done() } }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Accessibility
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
@@ -49,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -75,6 +77,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF22D3EE), onPrimary = Color(0xFF00363D),
@@ -171,7 +176,7 @@ fun LoginScreen(onDone: () -> Unit) {
 }
 
 @Composable
-fun HomeScreen(onSettings: () -> Unit, onToggle: () -> Unit) {
+fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onToggle: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val s = Brain.state
@@ -193,6 +198,9 @@ fun HomeScreen(onSettings: () -> Unit, onToggle: () -> Unit) {
                 if (name.isNotEmpty()) {
                     Text(tr("ආයුබෝවන්, ", "Hello, ") + name, fontSize = 14.sp, color = cs.onSurfaceVariant)
                 }
+            }
+            IconButton(onClick = onHistory) {
+                Icon(Icons.Rounded.History, contentDescription = "History", tint = cs.onSurfaceVariant)
             }
             IconButton(onClick = onSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = cs.onSurfaceVariant)
@@ -360,6 +368,11 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                 )
             }
 
+            Section("Voice speed", Icons.Rounded.Mic) {
+                Slider(value = Prefs.speed, onValueChange = { Prefs.updateSpeed(it) }, valueRange = 0.6f..1.6f)
+                Text("%.1fx".format(Prefs.speed), fontSize = 13.sp, color = cs.onSurfaceVariant)
+            }
+
             Section(tr("පෙනුම", "Appearance"), Icons.Rounded.Palette) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Choice(tr("සුදු", "Light"), Prefs.theme == "light") { Prefs.updateTheme("light") }
@@ -403,6 +416,48 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                 ) { Text(tr("Accessibility සැකසුම් විවෘත කරන්න", "Open Accessibility settings")) }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun HistoryScreen(onBack: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val fmt = remember { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()) }
+    Column(Modifier.fillMaxSize().background(cs.background).systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = cs.onBackground)
+            }
+            Text("History", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = cs.onBackground, modifier = Modifier.weight(1f))
+            TextButton(onClick = { History.clear() }) { Text("Clear") }
+        }
+        if (History.items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No conversations yet.", color = cs.onSurfaceVariant)
+            }
+        } else {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                for (x in History.items) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = cs.surface)
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(fmt.format(Date(x.time)), fontSize = 12.sp, color = cs.onSurfaceVariant)
+                            Text("You", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                            Text(x.you, color = cs.onSurface)
+                            Text("Jarvis", fontSize = 12.sp, color = cs.primary)
+                            Text(x.jarvis, color = cs.onSurface)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }
