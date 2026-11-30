@@ -3,9 +3,7 @@ package com.shamar.jarvis
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.speech.SpeechRecognizer
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -15,10 +13,10 @@ object Brain {
     var state by mutableStateOf(VState.IDLE)
     var heard by mutableStateOf("")
     var reply by mutableStateOf("")
-    var accOn by mutableStateOf(false)
-    val steps = mutableStateListOf<String>()
+    var notice by mutableStateOf("")
 
     @Volatile var active = false
+    @Volatile private var gen = 0
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -36,109 +34,138 @@ object Brain {
     }
 
     fun start() {
-        if (active) return
+        if (active || !ready) return
         active = true
+        gen++
         misses = 0
         heard = ""
         reply = ""
-        steps.clear()
-        listen()
+        notice = ""
+        loop()
     }
 
     fun stop() {
         active = false
-        Agent.stop = true
+        gen++
         if (ready) voice.stop()
         state = VState.IDLE
     }
 
-    private fun listen() {
-        if (!active) return
-        state = VState.LISTENING
-        voice.listen(
-            onPartial = { heard = it },
-            onResult = { onHeard(it) },
-            onFail = { onFail(it) }
+    /** Speaks a short sample so the voice can be checked in Settings. */
+    fun testVoice() {
+        if (!ready) return
+        stop()
+        val l = if (Prefs.voiceLang == "auto") Prefs.uiLang else Prefs.voiceLang
+        val text = pick(
+            l,
+            "Hi! I'm Jarvis. How can I help you?",
+            "ආයුබෝවන්! මම ජාර්විස්. මම ඔයාට උදව් කරන්නේ කොහොමද?",
+            "வணக்கம்! நான் ஜார்விஸ். உங்களுக்கு எப்படி உதவலாம்?"
         )
+        notice = ""
+        voice.speak(text, l) { ok -> if (!ok) notice = noVoiceText() }
     }
 
-    private fun onFail(code: Int) {
+    fun clearChat() { chat.clear() }
+
+    private fun noVoiceText() = tr(
+        "This phone has no voice for that language. Turn off \"Use the phone's own voice\" in Settings, or install the language's voice data.",
+        "මේ ෆෝන් එකේ ඒ භාෂාවට හඬක් නැහැ. Settings එකේ \"ෆෝන් එකේ හඬ භාවිතා කරන්න\" අක්‍රිය කරන්න, නැත්නම් ඒ භාෂාවේ voice data install කරන්න.",
+        "இந்த போனில் அந்த மொழிக்கான குரல் இல்லை. அமைப்புகளில் \"போனின் சொந்த குரலைப் பயன்படுத்து\" என்பதை அணைக்கவும், அல்லது அந்த மொழியின் குரல் தரவை நிறுவவும்."
+    )
+
+    private fun loop() {
         if (!active) return
-        when (code) {
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                misses++
-                if (misses >= 3) {
-                    stopWith(tr("කතා කරන්නේ නැති නිසා නවත්තුවා.", "I didn't hear anything, so I stopped."))
-                } else listen()
+        state = VState.LISTENING
+        val g = gen
+        Thread {
+            val rec = Recorder.capture { active && g == gen }
+            main.post {
+                if (active && g == gen) onRecorded(rec, g)
             }
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT, 10, 11 -> {
-                misses++
-                if (misses >= 3) stopWith(tr("Voice error ($code). නැවත උත්සාහ කරන්න.", "Voice error ($code). Try again."))
-                else main.postDelayed({ listen() }, 900)
+        }.start()
+    }
+
+    private fun onRecorded(rec: Recorder.Rec, g: Int) {
+        when (rec.status) {
+            Recorder.OK -> think(rec.wav ?: ByteArray(0), g)
+            Recorder.SILENCE -> silence()
+            else -> stopWith(
+                tr(
+                    "The microphone isn't available.",
+                    "මයික්‍රෆෝන් එක භාවිතා කරන්න බැහැ.",
+                    "மைக்ரோஃபோனைப் பயன்படுத்த முடியவில்லை."
+                )
+            )
+        }
+    }
+
+    private fun silence() {
+        misses++
+        if (misses >= 2) {
+            stopWith(
+                tr(
+                    "I didn't hear anything, so I stopped.",
+                    "කිසිවක් ඇහුණේ නැති නිසා නවත්තුවා.",
+                    "எதுவும் கேட்காததால் நிறுத்தினேன்."
+                )
+            )
+        } else loop()
+    }
+
+    private fun think(wav: ByteArray, g: Int) {
+        state = VState.THINKING
+        val snapshot = ArrayList(chat)
+        Thread {
+            val r = Agent.run(app, wav, snapshot)
+            main.post {
+                if (active && g == gen) onResult(r, g)
             }
-            12, 13 -> stopWith(
-                tr("ඔබේ ෆෝන් එකේ මේ භාෂාවට voice recognition නැහැ. Settings එකෙන් English තෝරන්න.",
-                    "This language isn't available for voice recognition on your phone.")
-            )
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> stopWith(
-                tr("Microphone අවසරය දෙන්න.", "Allow the microphone permission.")
-            )
-            -1 -> stopWith(
-                tr("මේ ෆෝන් එකේ voice recognition නැහැ. Google app එක update කරන්න.",
-                    "Voice recognition isn't available. Update the Google app.")
-            )
-            else -> stopWith(tr("Voice error ($code). නැවත උත්සාහ කරන්න.", "Voice error ($code). Try again."))
+        }.start()
+    }
+
+    private fun onResult(r: Agent.Result, g: Int) {
+        if (r.error) { stopWith(r.say); return }
+        if (r.heard.isNotBlank()) heard = r.heard
+        if (r.say.isBlank()) {
+            if (r.end) stopWith("")
+            else if (r.heard.isBlank()) silence()
+            else loop()
+            return
+        }
+        misses = 0
+        if (r.heard.isNotBlank()) {
+            chat.add("User: " + r.heard)
+            chat.add("Jarvis: " + r.say)
+            while (chat.size > 10) chat.removeAt(0)
+            History.add(r.heard, r.say)
+        }
+        say(r, g)
+    }
+
+    private fun say(r: Agent.Result, g: Int) {
+        reply = r.say
+        state = VState.SPEAKING
+        voice.speak(r.say, r.lang) { ok ->
+            if (g == gen && active) {
+                if (!ok) notice = noVoiceText()
+                r.pending?.invoke()
+                if (r.end) {
+                    active = false
+                    state = VState.IDLE
+                } else {
+                    main.postDelayed({ if (active && g == gen) loop() }, 300)
+                }
+            }
         }
     }
 
     private fun stopWith(msg: String) {
         active = false
+        gen++
         voice.stop()
         state = VState.IDLE
         heard = ""
         reply = msg
-    }
-
-    private fun onHeard(text: String) {
-        if (!active) return
-        if (text.isBlank()) { onFail(SpeechRecognizer.ERROR_NO_MATCH); return }
-        misses = 0
-        heard = text
-        reply = ""
-        steps.clear()
-        state = VState.THINKING
-        val snapshot = ArrayList(chat)
-        Thread {
-            val r = Agent.run(app, text, snapshot) { s ->
-                main.post {
-                    steps.add(s)
-                    if (steps.size > 5) steps.removeAt(0)
-                }
-            }
-            main.post {
-                if (!active) return@post
-                chat.add("User: $text")
-                chat.add("Jarvis: " + r.text)
-                while (chat.size > 12) chat.removeAt(0)
-                if (r.text.isNotBlank()) History.add(text, r.text)
-                if (r.text.isBlank()) {
-                    if (r.endsSession) stopWith("") else listen()
-                } else if (r.usedPhone) {
-                    JarvisService.instance?.bringToFront()
-                    main.postDelayed({ if (active) say(r.text, false) }, 900)
-                } else {
-                    say(r.text, r.endsSession)
-                }
-            }
-        }.start()
-    }
-
-    private fun say(t: String, end: Boolean) {
-        reply = t
-        state = VState.SPEAKING
-        voice.speak(t) {
-            if (active && !end) main.postDelayed({ listen() }, 350)
-            else { active = false; state = VState.IDLE }
-        }
     }
 }
