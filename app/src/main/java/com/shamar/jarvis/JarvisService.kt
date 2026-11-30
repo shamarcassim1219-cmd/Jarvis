@@ -12,8 +12,8 @@ class JarvisService : AccessibilityService() {
     private val nodes = ArrayList<AccessibilityNodeInfo>()
     private var scrollNode: AccessibilityNodeInfo? = null
 
-    override fun onServiceConnected() { instance = this }
-    override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
+    override fun onServiceConnected() { instance = this; Brain.accOn = true }
+    override fun onUnbind(intent: Intent?): Boolean { instance = null; Brain.accOn = false; return super.onUnbind(intent) }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
@@ -66,5 +66,11 @@ class JarvisService : AccessibilityService() {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
         return true
+    }
+
+    fun bringToFront() {
+        val i = Intent(this, MainActivity::class.java)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        startActivity(i)
     }
 }

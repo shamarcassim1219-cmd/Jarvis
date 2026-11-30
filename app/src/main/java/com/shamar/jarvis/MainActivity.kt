@@ -1,74 +1,62 @@
 package com.shamar.jarvis
 
-import android.app.Activity
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
-import android.provider.Settings
-import android.text.InputType
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 
-class MainActivity : Activity() {
-    private lateinit var logView: TextView
-
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("jarvis", MODE_PRIVATE)
-        val pad = (16 * resources.displayMetrics.density).toInt()
-
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setPadding(pad, pad * 2, pad, pad)
-
-        val keyInput = EditText(this)
-        keyInput.hint = "Gemini API key"
-        keyInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        keyInput.setText(prefs.getString("key", ""))
-
-        val goalInput = EditText(this)
-        goalInput.hint = "විධානය (උදා: YouTube ඇරලා lofi හොයන්න)"
-
-        val accBtn = Button(this)
-        accBtn.text = "1. Accessibility සක්‍රිය කරන්න"
-        accBtn.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-
-        val startBtn = Button(this)
-        startBtn.text = "2. පටන් ගන්න"
-
-        val stopBtn = Button(this)
-        stopBtn.text = "නවත්තන්න"
-        stopBtn.setOnClickListener { Agent.stop = true }
-
-        logView = TextView(this)
-        val scroll = ScrollView(this)
-        scroll.addView(logView)
-
-        startBtn.setOnClickListener {
-            val key = keyInput.text.toString().trim()
-            val goal = goalInput.text.toString().trim()
-            if (key.isEmpty() || goal.isEmpty()) { log("Key සහ විධානය දෙකම ඕනේ."); return@setOnClickListener }
-            prefs.edit().putString("key", key).apply()
-            logView.text = ""
-            Thread {
-                JarvisService.instance?.home()
-                Thread.sleep(1000)
-                Agent.run(key, goal) { log(it) }
-            }.start()
+        enableEdgeToEdge()
+        Prefs.init(this)
+        Brain.init(this)
+        setContent {
+            JarvisTheme {
+                val ctx = LocalContext.current
+                var screen by remember { mutableStateOf(if (Prefs.loggedIn) "home" else "login") }
+                val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                    if (ok) Brain.start()
+                    else Toast.makeText(ctx, tr("Microphone අවසරය ඕනේ.", "Microphone permission is needed."), Toast.LENGTH_SHORT).show()
+                }
+                BackHandler(enabled = screen == "settings") { screen = "home" }
+                when (screen) {
+                    "login" -> LoginScreen { screen = "home" }
+                    "settings" -> SettingsScreen(
+                        onBack = { screen = "home" },
+                        onLogout = { Brain.stop(); screen = "login" }
+                    )
+                    else -> HomeScreen(
+                        onSettings = { screen = "settings" },
+                        onToggle = {
+                            if (Brain.active || Brain.state != VState.IDLE) {
+                                Brain.stop()
+                            } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                Brain.start()
+                            } else {
+                                mic.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                    )
+                }
+            }
         }
-
-        root.addView(keyInput)
-        root.addView(goalInput)
-        root.addView(accBtn)
-        root.addView(startBtn)
-        root.addView(stopBtn)
-        root.addView(scroll)
-        setContentView(root)
     }
 
-    private fun log(s: String) {
-        runOnUiThread { logView.append(s + "\n") }
+    override fun onResume() {
+        super.onResume()
+        Brain.accOn = JarvisService.instance != null
     }
 }

@@ -1,0 +1,47 @@
+package com.shamar.jarvis
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+fun tr(si: String, en: String): String = if (Prefs.lang == "si") si else en
+
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    var lang by mutableStateOf("si"); private set
+    var theme by mutableStateOf("system"); private set
+    var model by mutableStateOf("gemini-2.5-flash"); private set
+    var apiKey by mutableStateOf(""); private set
+    var userName by mutableStateOf(""); private set
+    var userEmail by mutableStateOf(""); private set
+    var loggedIn by mutableStateOf(false); private set
+
+    fun init(c: Context) {
+        sp = c.applicationContext.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+        lang = sp.getString("lang", "si") ?: "si"
+        theme = sp.getString("theme", "system") ?: "system"
+        model = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        apiKey = sp.getString("apiKey", sp.getString("key", "")) ?: ""
+        userName = sp.getString("userName", "") ?: ""
+        userEmail = sp.getString("userEmail", "") ?: ""
+        loggedIn = sp.getBoolean("loggedIn", false)
+    }
+
+    fun updateLang(v: String) { lang = v; sp.edit().putString("lang", v).apply() }
+    fun updateTheme(v: String) { theme = v; sp.edit().putString("theme", v).apply() }
+    fun updateModel(v: String) { model = v; sp.edit().putString("model", v).apply() }
+    fun updateApiKey(v: String) { apiKey = v; sp.edit().putString("apiKey", v).apply() }
+
+    fun login(name: String, email: String) {
+        userName = name; userEmail = email; loggedIn = true
+        sp.edit().putString("userName", name).putString("userEmail", email).putBoolean("loggedIn", true).apply()
+    }
+
+    fun logout() {
+        userName = ""; userEmail = ""; loggedIn = false
+        sp.edit().remove("userName").remove("userEmail").putBoolean("loggedIn", false).apply()
+    }
+}

@@ -1,5 +1,7 @@
 package com.shamar.jarvis
 
+import android.content.Context
+import android.content.Intent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -8,34 +10,87 @@ import java.net.URL
 object Agent {
     @Volatile var stop = false
 
-    // Change the model name here if Google retires it.
-    private const val MODEL = "gemini-2.5-flash"
+    class Result(val text: String, val usedPhone: Boolean)
 
-    private const val RULES = """You control an Android phone. Given the GOAL, the HISTORY of your past actions and the current SCREEN, reply with ONE JSON object only:
-{"action":"click|type|scroll_down|scroll_up|back|home|open_app|done","index":0,"text":"","package":"","say":"short note"}
-- click: index of the element to tap.
-- type: index of an (input) element and the text to enter.
-- open_app: Android package name, e.g. com.google.android.youtube.
-- done: when the goal is finished; put the result in say.
-Never perform payments or delete data."""
+    private var appsCache: String? = null
 
-    fun run(key: String, goal: String, log: (String) -> Unit) {
+    private fun apps(ctx: Context): String {
+        appsCache?.let { return it }
+        val pm = ctx.packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val list = pm.queryIntentActivities(i, 0)
+            .map { it.loadLabel(pm).toString() + "=" + it.activityInfo.packageName }
+            .distinct().sorted().take(120)
+        val s = list.joinToString("\n")
+        appsCache = s
+        return s
+    }
+
+    private fun rules(): String {
+        val language = if (Prefs.lang == "si")
+            "Sinhala, written ONLY in Sinhala script (never romanized/Singlish)"
+        else "English"
+        return """You are Jarvis, a friendly voice assistant living on the user's Android phone. The user talks to you by voice and your answers are read aloud, so keep them short, natural and conversational: no markdown, no emoji, no lists.
+Reply language: $language.
+On every step reply with ONE JSON object only:
+{"action":"click|type|scroll_down|scroll_up|back|home|open_app|done","index":0,"text":"","package":"","say":""}
+- If the user is just chatting or asking a question, answer at once with action done and put your spoken answer in say. Do not touch the phone.
+- If the user wants something done on the phone, do it step by step using the SCREEN list (click = index of element, type = index of an (input) element plus text, open_app = package from INSTALLED APPS). When finished use action done and say in one short sentence what you did.
+- If the screen shows the Jarvis app itself, first use home or open_app.
+- Never make payments or transfers and never delete data. Refuse politely using done."""
+    }
+
+    fun run(ctx: Context, goal: String, chat: List<String>, step: (String) -> Unit): Result {
         stop = false
-        val svc = JarvisService.instance
-        if (svc == null) { log("Accessibility සක්‍රිය කරලා නැහැ."); return }
+        val key = Prefs.apiKey.trim()
+        if (key.isEmpty()) {
+            return Result(tr("Settings එකේ Gemini API key එක දාන්න.", "Add your Gemini API key in Settings."), false)
+        }
+        var usedPhone = false
         val history = StringBuilder()
-        for (step in 1..20) {
-            if (stop) { log("නවත්තුවා."); return }
-            val screen = JarvisService.instance?.readScreen() ?: run { log("Service නැති වුණා."); return }
-            val prompt = RULES + "\nGOAL: " + goal + "\nHISTORY:\n" + history + "\nSCREEN:\n" + screen
-            val reply = try { ask(key, prompt) } catch (e: Exception) { log("Error: " + e.message); return }
-            val obj = try { JSONObject(reply) } catch (e: Exception) { log("AI පිළිතුර තේරුණේ නැහැ: " + reply); return }
-            val action = obj.optString("action")
-            val say = obj.optString("say")
-            val idx = obj.optInt("index", -1)
-            val text = obj.optString("text")
-            log("$step. $action $say")
-            history.append(step).append(". ").append(action).append(" ").append(idx).append(" ").append(text).append("\n")
+        val appList = apps(ctx)
+        for (n in 1..15) {
+            if (stop) return Result("", usedPhone)
+            val svc = JarvisService.instance
+            val screen = if (svc != null) svc.readScreen() else "(accessibility is off)"
+            val prompt = rules() +
+                "\nINSTALLED APPS:\n" + appList +
+                "\nCONVERSATION:\n" + chat.joinToString("\n") +
+                "\nGOAL: " + goal +
+                "\nACTIONS SO FAR:\n" + history +
+                "\nSCREEN:\n" + screen
+            val raw = try {
+                ask(key, prompt)
+            } catch (e: Exception) {
+                step("Error: " + e.message)
+                return Result(
+                    tr("AI එකට සම්බන්ධ වෙන්න බැරි වුණා. API key එකයි ඉන්ටර්නෙට් එකයි බලන්න.",
+                        "Couldn't reach the AI. Check your API key and internet."),
+                    usedPhone
+                )
+            }
+            val o = try { JSONObject(raw) } catch (e: Exception) {
+                step("Bad reply: " + raw.take(80))
+                return Result(tr("AI පිළිතුර තේරුම් ගන්න බැරි වුණා.", "I couldn't understand the AI's reply."), usedPhone)
+            }
+            val action = o.optString("action")
+            val say = o.optString("say")
+            val idx = o.optInt("index", -1)
+            val text = o.optString("text")
+            if (action == "done") return Result(say, usedPhone)
+            if (svc == null) {
+                return Result(
+                    tr("ෆෝන් එක පාලනය කරන්න Accessibility සක්‍රිය කරන්න ඕනේ.",
+                        "I need Accessibility turned on to control the phone."),
+                    usedPhone
+                )
+            }
+            usedPhone = true
+            var line = "$n. $action"
+            if (idx >= 0) line += " #$idx"
+            if (text.isNotEmpty()) line += " \"" + text + "\""
+            step(line)
+            history.append(line).append("\n")
             when (action) {
                 "click" -> svc.click(idx)
                 "type" -> svc.type(idx, text)
@@ -43,17 +98,17 @@ Never perform payments or delete data."""
                 "scroll_up" -> svc.scroll(false)
                 "back" -> svc.back()
                 "home" -> svc.home()
-                "open_app" -> svc.openApp(obj.optString("package"))
-                "done" -> { log("✔ " + say); return }
-                else -> { log("නොදන්නා action: " + action); return }
+                "open_app" -> svc.openApp(o.optString("package"))
+                else -> return Result(tr("මට ඒක කරන්න බැරි වුණා.", "I couldn't do that."), usedPhone)
             }
             Thread.sleep(1500)
         }
-        log("පියවර 20ක් ඉවරයි. නවත්තුවා.")
+        return Result(tr("පියවර ගොඩක් ගියා, නවත්තනවා.", "That took too many steps, so I'm stopping."), usedPhone)
     }
 
     private fun ask(key: String, prompt: String): String {
-        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent")
+        val model = Prefs.model.trim().ifEmpty { "gemini-2.5-flash" }
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
         val c = url.openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = 20000
@@ -61,9 +116,13 @@ Never perform payments or delete data."""
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("x-goog-api-key", key)
+        val gen = JSONObject()
+            .put("responseMimeType", "application/json")
+            .put("temperature", 0.4)
+        if (model.contains("flash")) gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+            .put("generationConfig", gen)
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode
         val stream = if (code in 200..299) c.inputStream else c.errorStream
