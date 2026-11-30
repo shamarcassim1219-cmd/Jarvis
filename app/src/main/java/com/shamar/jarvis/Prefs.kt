@@ -17,7 +17,7 @@ object Prefs {
 
     var lang by mutableStateOf("en"); private set
     var theme by mutableStateOf("system"); private set
-    var model by mutableStateOf("gemini-2.5-flash"); private set
+    var model by mutableStateOf("gemini-3.8-flash"); private set
     var apiKey by mutableStateOf(""); private set
     var speed by mutableStateOf(1.0f); private set
     var userName by mutableStateOf(""); private set
@@ -28,7 +28,8 @@ object Prefs {
         sp = c.applicationContext.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
         lang = sp.getString("lang", "en") ?: "en"
         theme = sp.getString("theme", "system") ?: "system"
-        model = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        model = sp.getString("model", "gemini-3.8-flash") ?: "gemini-3.8-flash"
+        if (model == "gemini-2.5-flash") model = "gemini-3.8-flash"
         apiKey = sp.getString("apiKey", sp.getString("key", "")) ?: ""
         speed = sp.getFloat("speed", 1.0f)
         userName = sp.getString("userName", "") ?: ""

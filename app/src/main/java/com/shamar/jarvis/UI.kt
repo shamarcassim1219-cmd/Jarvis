@@ -383,9 +383,9 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
 
             Section(tr("AI මාදිලිය (Agent)", "AI model (Agent)"), Icons.Rounded.SmartToy) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice("2.5 Flash", Prefs.model == "gemini-2.5-flash") { Prefs.updateModel("gemini-2.5-flash") }
-                    Choice("2.5 Flash-Lite", Prefs.model == "gemini-2.5-flash-lite") { Prefs.updateModel("gemini-2.5-flash-lite") }
-                    Choice("2.5 Pro", Prefs.model == "gemini-2.5-pro") { Prefs.updateModel("gemini-2.5-pro") }
+                    Choice("3.8 Flash", Prefs.model == "gemini-3.8-flash") { Prefs.updateModel("gemini-3.8-flash") }
+                    Choice("3.7 Flash", Prefs.model == "gemini-3.7-flash") { Prefs.updateModel("gemini-3.7-flash") }
+                    Choice("3.6 Flash", Prefs.model == "gemini-3.6-flash") { Prefs.updateModel("gemini-3.6-flash") }
                 }
                 OutlinedTextField(
                     value = Prefs.model, onValueChange = { Prefs.updateModel(it) },

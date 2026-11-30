@@ -71,10 +71,10 @@ object Brain {
                     stopWith(tr("කතා කරන්නේ නැති නිසා නවත්තුවා.", "I didn't hear anything, so I stopped."))
                 } else listen()
             }
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT -> {
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT, 10, 11 -> {
                 misses++
                 if (misses >= 3) stopWith(tr("Voice error ($code). නැවත උත්සාහ කරන්න.", "Voice error ($code). Try again."))
-                else main.postDelayed({ listen() }, 600)
+                else main.postDelayed({ listen() }, 900)
             }
             12, 13 -> stopWith(
                 tr("ඔබේ ෆෝන් එකේ මේ භාෂාවට voice recognition නැහැ. Settings එකෙන් English තෝරන්න.",

@@ -119,7 +119,7 @@ On every step reply with ONE JSON object only:
     }
 
     private fun ask(key: String, prompt: String): String {
-        val model = Prefs.model.trim().ifEmpty { "gemini-2.5-flash" }
+        val model = Prefs.model.trim().ifEmpty { "gemini-3.8-flash" }
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
         val c = url.openConnection() as HttpURLConnection
         c.requestMethod = "POST"
@@ -128,10 +128,16 @@ On every step reply with ONE JSON object only:
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("x-goog-api-key", key)
-        val gen = JSONObject()
-            .put("responseMimeType", "application/json")
-            .put("temperature", 0.4)
-        if (model.contains("flash")) gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+        val gen = JSONObject().put("responseMimeType", "application/json")
+        if (model.startsWith("gemini-3")) {
+            // Gemini 3 family: no temperature, thinking is set with thinkingLevel.
+            gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+        } else {
+            gen.put("temperature", 0.4)
+            if (model.contains("2.5") && model.contains("flash")) {
+                gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+            }
+        }
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", gen)
