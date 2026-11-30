@@ -349,13 +349,13 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                 }
             }
 
-            Section(tr("භාෂාව", "Language"), Icons.Rounded.Language) {
+            Section(tr("", "Voice language"), Icons.Rounded.Language) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice("සිංහල", Prefs.lang == "si") { Prefs.updateLang("si") }
+                    Choice("Sinhala", Prefs.lang == "si") { Prefs.updateLang("si") }
                     Choice("English", Prefs.lang == "en") { Prefs.updateLang("en") }
                 }
                 Text(
-                    tr("මේක Jarvis කතා කරන භාෂාවත්, ඔයා කතා කරන භාෂාවත් වෙනස් කරනවා.", "This changes the language Jarvis speaks and listens to."),
+                    tr("මේක Jarvis කතා කරන භාෂාවත්, ඔයා කතා කරන භාෂාවත් වෙනස් කරනවා.", "The language you speak and Jarvis answers in. The app itself stays in English."),
                     fontSize = 12.sp, color = cs.onSurfaceVariant
                 )
             }

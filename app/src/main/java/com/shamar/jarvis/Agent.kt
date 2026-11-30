@@ -44,7 +44,7 @@ On every step reply with ONE JSON object only:
         stop = false
         val key = Prefs.apiKey.trim()
         if (key.isEmpty()) {
-            return Result(tr("Settings එකේ Gemini API key එක දාන්න.", "Add your Gemini API key in Settings."), false)
+            return Result(vtr("Settings එකේ Gemini API key එක දාන්න.", "Add your Gemini API key in Settings."), false)
         }
         var usedPhone = false
         val history = StringBuilder()
@@ -64,14 +64,14 @@ On every step reply with ONE JSON object only:
             } catch (e: Exception) {
                 step("Error: " + e.message)
                 return Result(
-                    tr("AI එකට සම්බන්ධ වෙන්න බැරි වුණා. API key එකයි ඉන්ටර්නෙට් එකයි බලන්න.",
+                    vtr("AI එකට සම්බන්ධ වෙන්න බැරි වුණා. API key එකයි ඉන්ටර්නෙට් එකයි බලන්න.",
                         "Couldn't reach the AI. Check your API key and internet."),
                     usedPhone
                 )
             }
             val o = try { JSONObject(raw) } catch (e: Exception) {
                 step("Bad reply: " + raw.take(80))
-                return Result(tr("AI පිළිතුර තේරුම් ගන්න බැරි වුණා.", "I couldn't understand the AI's reply."), usedPhone)
+                return Result(vtr("AI පිළිතුර තේරුම් ගන්න බැරි වුණා.", "I couldn't understand the AI's reply."), usedPhone)
             }
             val action = o.optString("action")
             val say = o.optString("say")
@@ -80,7 +80,7 @@ On every step reply with ONE JSON object only:
             if (action == "done") return Result(say, usedPhone)
             if (svc == null) {
                 return Result(
-                    tr("ෆෝන් එක පාලනය කරන්න Accessibility සක්‍රිය කරන්න ඕනේ.",
+                    vtr("ෆෝන් එක පාලනය කරන්න Accessibility සක්‍රිය කරන්න ඕනේ.",
                         "I need Accessibility turned on to control the phone."),
                     usedPhone
                 )
@@ -99,11 +99,11 @@ On every step reply with ONE JSON object only:
                 "back" -> svc.back()
                 "home" -> svc.home()
                 "open_app" -> svc.openApp(o.optString("package"))
-                else -> return Result(tr("මට ඒක කරන්න බැරි වුණා.", "I couldn't do that."), usedPhone)
+                else -> return Result(vtr("මට ඒක කරන්න බැරි වුණා.", "I couldn't do that."), usedPhone)
             }
             Thread.sleep(1500)
         }
-        return Result(tr("පියවර ගොඩක් ගියා, නවත්තනවා.", "That took too many steps, so I'm stopping."), usedPhone)
+        return Result(vtr("පියවර ගොඩක් ගියා, නවත්තනවා.", "That took too many steps, so I'm stopping."), usedPhone)
     }
 
     private fun ask(key: String, prompt: String): String {

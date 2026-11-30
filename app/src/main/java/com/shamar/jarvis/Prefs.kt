@@ -6,12 +6,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-fun tr(si: String, en: String): String = if (Prefs.lang == "si") si else en
+// App interface is English only.
+fun tr(si: String, en: String): String = en
+
+// Spoken replies follow the voice language chosen in Settings.
+fun vtr(si: String, en: String): String = if (Prefs.lang == "si") si else en
 
 object Prefs {
     private lateinit var sp: SharedPreferences
 
-    var lang by mutableStateOf("si"); private set
+    var lang by mutableStateOf("en"); private set
     var theme by mutableStateOf("system"); private set
     var model by mutableStateOf("gemini-2.5-flash"); private set
     var apiKey by mutableStateOf(""); private set
@@ -21,7 +25,7 @@ object Prefs {
 
     fun init(c: Context) {
         sp = c.applicationContext.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
-        lang = sp.getString("lang", "si") ?: "si"
+        lang = sp.getString("lang", "en") ?: "en"
         theme = sp.getString("theme", "system") ?: "system"
         model = sp.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
         apiKey = sp.getString("apiKey", sp.getString("key", "")) ?: ""
