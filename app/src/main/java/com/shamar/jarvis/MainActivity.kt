@@ -23,27 +23,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Prefs.init(this)
         History.init(this)
+        Local.init(this)
         Brain.init(this)
         setContent {
             JarvisTheme {
                 val ctx = LocalContext.current
-                var screen by remember {
-                    mutableStateOf(if (Prefs.loggedIn && Prefs.apiKey.isNotBlank()) "home" else "welcome")
-                }
-                val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-                    if (res[Manifest.permission.RECORD_AUDIO] == true) Brain.start()
-                    else Toast.makeText(
-                        ctx,
-                        tr("Microphone permission is needed.", "Microphone අවසරය ඕනේ.", "மைக்ரோஃபோன் அனுமதி தேவை."),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                var screen by remember { mutableStateOf(if (Prefs.loggedIn) "home" else "login") }
+                val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                    if (ok) Brain.start()
+                    else Toast.makeText(ctx, tr("Microphone අවසරය ඕනේ.", "Microphone permission is needed."), Toast.LENGTH_SHORT).show()
                 }
                 BackHandler(enabled = screen == "settings" || screen == "history") { screen = "home" }
                 when (screen) {
-                    "welcome" -> WelcomeScreen { screen = "home" }
+                    "login" -> LoginScreen { screen = "home" }
                     "settings" -> SettingsScreen(
                         onBack = { screen = "home" },
-                        onLogout = { screen = "welcome" }
+                        onLogout = { Brain.stop(); screen = "login" }
                     )
                     "history" -> HistoryScreen(onBack = { screen = "home" })
                     else -> HomeScreen(
@@ -55,12 +50,17 @@ class MainActivity : ComponentActivity() {
                             } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                 Brain.start()
                             } else {
-                                perms.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS))
+                                mic.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         }
                     )
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Brain.accOn = JarvisService.instance != null
     }
 }
