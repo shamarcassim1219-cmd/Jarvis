@@ -2,7 +2,13 @@
 
 package com.shamar.jarvis
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +45,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Stop
@@ -53,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -178,7 +187,7 @@ fun LoginScreen(onDone: () -> Unit) {
 }
 
 @Composable
-fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onToggle: () -> Unit) {
+fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onCamera: () -> Unit, onToggle: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val s = Brain.state
@@ -265,9 +274,20 @@ fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onToggle: () -> Un
             Spacer(Modifier.height(12.dp))
         }
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        Button(
+            onClick = onCamera,
+            modifier = Modifier.size(60.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(0.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = cs.secondary, contentColor = cs.onSecondary)
+        ) {
+            Icon(Icons.Rounded.PhotoCamera, contentDescription = "Ask about a photo")
+        }
+        Spacer(Modifier.width(12.dp))
         Button(
             onClick = onToggle,
-            modifier = Modifier.fillMaxWidth().height(60.dp),
+            modifier = Modifier.weight(1f).height(60.dp),
             shape = RoundedCornerShape(30.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (running) cs.error else cs.primary,
@@ -281,6 +301,15 @@ fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onToggle: () -> Un
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold
             )
         }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -316,6 +345,21 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) Local.import(ctx, uri)
+    }
+    val svcPerms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        AssistService.sync(ctx)
+    }
+    fun enableService() {
+        val need = ArrayList<String>()
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            need.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            need.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (need.isEmpty()) AssistService.sync(ctx) else svcPerms.launch(need.toTypedArray())
     }
 
     Column(Modifier.fillMaxSize().background(cs.background).systemBarsPadding()) {
@@ -396,6 +440,26 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                     value = Prefs.model, onValueChange = { Prefs.updateModel(it) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text(tr("Model නම", "Model name")) }
+                )
+            }
+
+            Section("Always-on assistant", Icons.Rounded.Mic) {
+                SwitchRow("Wake word 'Hey Jarvis'", Prefs.wake) { on ->
+                    Prefs.updateWake(on)
+                    if (on) enableService() else AssistService.sync(ctx)
+                }
+                SwitchRow("Floating button", Prefs.bubble) { on ->
+                    if (on && !Settings.canDrawOverlays(ctx)) {
+                        Toast.makeText(ctx, "Allow 'Display over other apps' for Jarvis, then switch this on again.", Toast.LENGTH_LONG).show()
+                        ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
+                    } else {
+                        Prefs.updateBubble(on)
+                        if (on) enableService() else AssistService.sync(ctx)
+                    }
+                }
+                Text(
+                    "The wake word listens in the background (a notification stays visible) and uses more battery. The wake word works in English. Some phones also need 'Display pop-up windows while running in the background' allowed for the floating button.",
+                    fontSize = 12.sp, color = cs.onSurfaceVariant
                 )
             }
 

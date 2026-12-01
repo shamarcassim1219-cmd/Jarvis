@@ -1,6 +1,7 @@
 package com.shamar.jarvis
 
 import android.content.Context
+import java.io.File
 import android.os.Handler
 import android.os.Looper
 import android.speech.SpeechRecognizer
@@ -26,6 +27,7 @@ object Brain {
     private val chat = ArrayList<String>()
     private var misses = 0
     private var ready = false
+    private var pendingImage: String? = null
 
     fun init(ctx: Context) {
         if (ready) return
@@ -48,8 +50,43 @@ object Brain {
     fun stop() {
         active = false
         Agent.stop = true
+        pendingImage = null
         if (ready) voice.stop()
         state = VState.IDLE
+    }
+
+    /** Called by the "Hey Jarvis" wake word. */
+    fun wake() {
+        main.post {
+            if (active || !ready) return@post
+            active = true
+            misses = 0
+            heard = ""
+            reply = ""
+            steps.clear()
+            say(vtr("ඔව්?", "Yes?"), false)
+        }
+    }
+
+    /** Starts a session about a photo the user just took. */
+    fun startWithPhoto(file: File) {
+        Thread {
+            val b64 = Img.prepare(file)
+            main.post {
+                if (b64 == null) {
+                    reply = tr("", "Couldn't read the photo.")
+                    return@post
+                }
+                if (active) voice.stop()
+                pendingImage = b64
+                active = true
+                misses = 0
+                heard = ""
+                reply = ""
+                steps.clear()
+                say(vtr("මේ ගැන ඔයාට දැනගන්න ඕනේ මොකක්ද?", "What would you like to know about this photo?"), false)
+            }
+        }.start()
     }
 
     private fun listen() {
@@ -66,6 +103,10 @@ object Brain {
         if (!active) return
         when (code) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                if (pendingImage != null) {
+                    onHeard(vtr("මේ පින්තූරයේ තියෙන්නේ මොනවාද?", "What is in this picture?"))
+                    return
+                }
                 misses++
                 if (misses >= 3) {
                     stopWith(tr("කතා කරන්නේ නැති නිසා නවත්තුවා.", "I didn't hear anything, so I stopped."))
@@ -108,13 +149,16 @@ object Brain {
         steps.clear()
         state = VState.THINKING
         val snapshot = ArrayList(chat)
+        val img = pendingImage
+        pendingImage = null
         Thread {
-            val r = Agent.run(app, text, snapshot) { s ->
+            val stepFn: (String) -> Unit = { s ->
                 main.post {
                     steps.add(s)
                     if (steps.size > 5) steps.removeAt(0)
                 }
             }
+            val r = if (img != null) Agent.askImage(app, text, img, snapshot) else Agent.run(app, text, snapshot, stepFn)
             main.post {
                 if (!active) return@post
                 chat.add("User: $text")

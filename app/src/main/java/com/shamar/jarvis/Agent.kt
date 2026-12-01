@@ -39,8 +39,8 @@ On every step reply with ONE JSON object only:
 {"action":"click|type|scroll_down|scroll_up|back|home|open_app|alarm|timer|call|sms|web|flashlight|volume|done","index":0,"text":"","package":"","number":"","body":"","hour":0,"minute":0,"seconds":0,"url":"","say":""}
 - If the user is just chatting or asking a question, answer at once with action done and put your spoken answer in say. Do not touch the phone.
 - If the user wants something done on the phone, do it step by step using the SCREEN list (click = index of element, type = index of an (input) element plus text, open_app = package from INSTALLED APPS). When finished use action done and say in one short sentence what you did.
-- Direct actions need no screen and finish immediately; put a short spoken confirmation in say: alarm (hour 0-23, minute, text = label; work out the time from NOW), timer (seconds), call (number, digits only; opens the dialer), sms (number and body; opens the message composer), web (text = search query, or url), flashlight (text = on or off), volume (index = 0-100 percent).
-- For call or sms you need a phone number. If the user only gave a name, ask for the number using done.
+- Direct actions need no screen and finish immediately; put a short spoken confirmation in say: alarm (hour 0-23, minute, text = label; work out the time from NOW), timer (seconds), call (number in digits, OR the contact name in text; opens the dialer), sms (number in digits OR contact name in text, plus body; opens the message composer), web (text = search query, or url), flashlight (text = on or off), volume (index = 0-100 percent).
+- For call or sms, if you only know a name, put the name in text and leave number empty.
 - If the screen shows the Jarvis app itself, first use home or open_app.
 - Never make payments or transfers and never delete data. Refuse politely using done."""
     }
@@ -95,7 +95,10 @@ On every step reply with ONE JSON object only:
             if (action in Direct.ACTIONS) {
                 val ok = Direct.run(ctx, action, o)
                 step("$n. $action" + (if (ok) "" else " (failed)"))
-                val spoken = if (ok) say else vtr("ඒක කරන්න බැරි වුණා.", "I couldn't do that.")
+                val spoken = if (ok) say
+                else if (action == "call" || action == "sms")
+                    vtr("ඒ contact එක හොයාගන්න බැරි වුණා. Contacts අවසරය බලන්න.", "I couldn't find that contact. Check the Contacts permission.")
+                else vtr("ඒක කරන්න බැරි වුණා.", "I couldn't do that.")
                 return Result(spoken, false, ok && action in Direct.EXTERNAL)
             }
             if (svc == null) {
@@ -126,6 +129,26 @@ On every step reply with ONE JSON object only:
         return Result(vtr("පියවර ගොඩක් ගියා, නවත්තනවා.", "That took too many steps, so I'm stopping."), usedPhone)
     }
 
+    fun askImage(ctx: Context, question: String, imageB64: String, chat: List<String>): Result {
+        val key = Prefs.apiKey.trim()
+        if (key.isEmpty() || Prefs.engine == "local") {
+            return Result(
+                vtr("පින්තූර බලන්න Gemini API key එකයි Cloud හෝ Auto engine එකයි ඕනේ.",
+                    "Looking at photos needs the Gemini API key and the Cloud or Auto engine."),
+                false
+            )
+        }
+        val language = if (Prefs.lang == "si") "Sinhala, written ONLY in Sinhala script" else "English"
+        val prompt = "You are Jarvis, a friendly voice assistant. The user took a photo and asks about it. " +
+            "Answer in " + language + ", short and natural (1 to 4 sentences), no markdown, no emoji.\n" +
+            "CONVERSATION:\n" + chat.joinToString("\n") + "\nQUESTION: " + question
+        return try {
+            Result(ask(key, prompt, imageB64, false).trim(), false)
+        } catch (e: Exception) {
+            Result(vtr("පින්තූරය විශ්ලේෂණය කරන්න බැරි වුණා.", "I couldn't analyse the photo."), false)
+        }
+    }
+
     private fun localChat(ctx: Context, goal: String, chat: List<String>): Result {
         return try {
             val language = if (Prefs.lang == "si") "Sinhala script" else "English"
@@ -143,7 +166,7 @@ On every step reply with ONE JSON object only:
         }
     }
 
-    private fun ask(key: String, prompt: String): String {
+    private fun ask(key: String, prompt: String, imageB64: String? = null, json: Boolean = true): String {
         val model = Prefs.model.trim().ifEmpty { "gemini-3.8-flash" }
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
         val c = url.openConnection() as HttpURLConnection
@@ -153,7 +176,8 @@ On every step reply with ONE JSON object only:
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
         c.setRequestProperty("x-goog-api-key", key)
-        val gen = JSONObject().put("responseMimeType", "application/json")
+        val gen = JSONObject()
+        if (json) gen.put("responseMimeType", "application/json")
         if (model.startsWith("gemini-3")) {
             // Gemini 3 family: no temperature, thinking is set with thinkingLevel.
             gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
@@ -163,8 +187,12 @@ On every step reply with ONE JSON object only:
                 gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
             }
         }
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        if (imageB64 != null) {
+            parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", imageB64)))
+        }
         val body = JSONObject()
-            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
             .put("generationConfig", gen)
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode

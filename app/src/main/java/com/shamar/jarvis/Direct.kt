@@ -31,10 +31,10 @@ object Direct {
                         .putExtra(AlarmClock.EXTRA_LENGTH, o.optInt("seconds"))
                         .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                 )
-                "call" -> start(ctx, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits(o.optString("number")))))
+                "call" -> start(ctx, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + resolveNumber(ctx, o))))
                 "sms" -> start(
                     ctx,
-                    Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + digits(o.optString("number"))))
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + resolveNumber(ctx, o)))
                         .putExtra("sms_body", o.optString("body"))
                 )
                 "web" -> {
@@ -53,6 +53,16 @@ object Direct {
     }
 
     private fun digits(s: String): String = s.filter { it.isDigit() || it == '+' }
+
+    /** Uses the given number, or looks the contact up by name (name may be in "number" or "text"). */
+    private fun resolveNumber(ctx: Context, o: JSONObject): String {
+        val raw = o.optString("number")
+        val d = digits(raw)
+        if (d.length >= 3) return d
+        val name = if (o.optString("text").isNotEmpty()) o.optString("text") else raw
+        val found = Contacts.findNumber(ctx, name) ?: throw RuntimeException("contact not found")
+        return digits(found)
+    }
 
     private fun start(ctx: Context, i: Intent): Boolean {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
