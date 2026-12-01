@@ -24,6 +24,9 @@ object Prefs {
     var wake by mutableStateOf(false); private set
     var bubble by mutableStateOf(false); private set
     var askedContacts by mutableStateOf(false); private set
+    var assistantName by mutableStateOf("Jarvis"); private set
+    var callMe by mutableStateOf(""); private set
+    var style by mutableStateOf(""); private set
     var userName by mutableStateOf(""); private set
     var userEmail by mutableStateOf(""); private set
     var loggedIn by mutableStateOf(false); private set
@@ -40,6 +43,9 @@ object Prefs {
         wake = sp.getBoolean("wake", false)
         bubble = sp.getBoolean("bubble", false)
         askedContacts = sp.getBoolean("askedContacts", false)
+        assistantName = sp.getString("assistantName", "Jarvis") ?: "Jarvis"
+        callMe = sp.getString("callMe", "") ?: ""
+        style = sp.getString("style", "") ?: ""
         userName = sp.getString("userName", "") ?: ""
         userEmail = sp.getString("userEmail", "") ?: ""
         loggedIn = sp.getBoolean("loggedIn", false)
@@ -50,6 +56,9 @@ object Prefs {
     fun updateModel(v: String) { model = v; sp.edit().putString("model", v).apply() }
     fun updateWake(v: Boolean) { wake = v; sp.edit().putBoolean("wake", v).apply() }
     fun updateBubble(v: Boolean) { bubble = v; sp.edit().putBoolean("bubble", v).apply() }
+    fun updateAssistantName(v: String) { assistantName = v; sp.edit().putString("assistantName", v).apply() }
+    fun updateCallMe(v: String) { callMe = v; sp.edit().putString("callMe", v).apply() }
+    fun updateStyle(v: String) { style = v; sp.edit().putString("style", v).apply() }
     fun markAskedContacts() { askedContacts = true; sp.edit().putBoolean("askedContacts", true).apply() }
     fun updateEngine(v: String) { engine = v; sp.edit().putString("engine", v).apply() }
     fun updateSpeed(v: Float) { speed = v; sp.edit().putFloat("speed", v).apply() }

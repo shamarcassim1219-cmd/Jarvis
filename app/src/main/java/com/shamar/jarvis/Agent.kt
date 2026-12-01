@@ -29,24 +29,29 @@ object Agent {
         return s
     }
 
-    private fun rules(): String {
+    private fun rules(goal: String): String {
+        val who = Prefs.assistantName.trim().ifEmpty { "Jarvis" }
         val language = if (Prefs.lang == "si")
             "Sinhala, written ONLY in Sinhala script (never romanized/Singlish)"
         else "English"
-        return """You are Jarvis, a friendly voice assistant living on the user's Android phone. The user talks to you by voice and your answers are read aloud, so keep them short, natural and conversational: no markdown, no emoji, no lists.
+        return """You are $who, a friendly voice assistant living on the user's Android phone. The user talks to you by voice and your answers are read aloud, so keep them short, natural and conversational: no markdown, no emoji, no lists.
 Reply language: $language.
 On every step reply with ONE JSON object only:
-{"action":"click|type|scroll_down|scroll_up|back|home|open_app|alarm|timer|call|sms|web|flashlight|volume|done","index":0,"text":"","package":"","number":"","body":"","hour":0,"minute":0,"seconds":0,"url":"","say":""}
+{"action":"click|type|scroll_down|scroll_up|back|home|open_app|alarm|timer|call|sms|web|flashlight|volume|remember|forget|teach|done","index":0,"text":"","package":"","number":"","body":"","hour":0,"minute":0,"seconds":0,"url":"","say":""}
 - If the user is just chatting or asking a question, answer at once with action done and put your spoken answer in say. Do not touch the phone.
 - If the user wants something done on the phone, do it step by step using the SCREEN list (click = index of element, type = index of an (input) element plus text, open_app = package from INSTALLED APPS). When finished use action done and say in one short sentence what you did.
 - Direct actions need no screen and finish immediately; put a short spoken confirmation in say: alarm (hour 0-23, minute, text = label; work out the time from NOW), timer (seconds), call (number in digits, OR the contact name in text; opens the dialer), sms (number in digits OR contact name in text, plus body; opens the message composer), web (text = search query, or url), flashlight (text = on or off), volume (index = 0-100 percent).
 - For call or sms, if you only know a name, put the name in text and leave number empty.
+- remember: when the user asks you to remember something, or shares a lasting personal fact (name, family, preferences, routines), save ONE short fact in text and confirm in say. forget: remove memories containing the words in text. teach: when the user teaches a shortcut such as "when I say X, do Y", put X in text and the instruction Y in body, and confirm in say.
 - If the screen shows the Jarvis app itself, first use home or open_app.
-- Never make payments or transfers and never delete data. Refuse politely using done."""
+- Never make payments or transfers and never delete data. Refuse politely using done.""" + extras(goal, false)
     }
 
-    fun run(ctx: Context, goal: String, chat: List<String>, step: (String) -> Unit): Result {
+    fun run(ctx: Context, goalIn: String, chat: List<String>, step: (String) -> Unit): Result {
         stop = false
+        val taught = Shortcuts.match(goalIn)
+        val goal = taught ?: goalIn
+        if (taught != null) step("Shortcut: " + taught)
         Quick.tryHandle(ctx, goal)?.let { return it }
         val key = Prefs.apiKey.trim()
         val engine = Prefs.engine
@@ -65,7 +70,7 @@ On every step reply with ONE JSON object only:
             if (stop) return Result("", usedPhone)
             val svc = JarvisService.instance
             val screen = if (svc != null) svc.readScreen() else "(accessibility is off)"
-            val prompt = rules() +
+            val prompt = rules(goal) +
                 "\nNOW: " + SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", Locale.US).format(Date()) +
                 "\nINSTALLED APPS:\n" + appList +
                 "\nCONVERSATION:\n" + chat.joinToString("\n") +
@@ -129,6 +134,17 @@ On every step reply with ONE JSON object only:
         return Result(vtr("පියවර ගොඩක් ගියා, නවත්තනවා.", "That took too many steps, so I'm stopping."), usedPhone)
     }
 
+    private fun extras(goal: String, small: Boolean): String {
+        val sb = StringBuilder()
+        if (Prefs.callMe.isNotBlank()) sb.append("\nThe user wants to be called: ").append(Prefs.callMe).append(".")
+        if (Prefs.style.isNotBlank()) sb.append("\nThe user's instructions for how you should talk and behave: ").append(Prefs.style)
+        val mem = Memory.promptText(if (small) 800 else 3000)
+        if (mem.isNotEmpty()) sb.append("\nTHINGS YOU REMEMBER ABOUT THE USER:\n").append(mem)
+        val notes = Notes.relevant(goal, if (small) 700 else 2500)
+        if (notes.isNotEmpty()) sb.append("\nNOTES FROM THE USER'S FILES (use them when relevant, otherwise ignore):\n").append(notes)
+        return sb.toString()
+    }
+
     fun askImage(ctx: Context, question: String, imageB64: String, chat: List<String>): Result {
         val key = Prefs.apiKey.trim()
         if (key.isEmpty() || Prefs.engine == "local") {
@@ -153,10 +169,11 @@ On every step reply with ONE JSON object only:
         return try {
             val language = if (Prefs.lang == "si") "Sinhala script" else "English"
             val sb = StringBuilder()
-            sb.append("<start_of_turn>user\nYou are Jarvis, a friendly voice assistant on the user's phone. Answer in ")
+            sb.append("<start_of_turn>user\nYou are " + Prefs.assistantName.ifBlank { "Jarvis" } + ", a friendly voice assistant on the user's phone. Answer in ")
             sb.append(language)
             sb.append(". Keep it short and natural: one to three sentences, no markdown, no emoji. ")
-            sb.append("You cannot control the phone screen in this mode; if asked to, say that needs the online mode.\n\n")
+            sb.append("You cannot control the phone screen in this mode; if asked to, say that needs the online mode.")
+            sb.append(extras(goal, true)).append("\n\n")
             for (c in chat.takeLast(6)) sb.append(c).append("\n")
             sb.append("User: ").append(goal).append("<end_of_turn>\n<start_of_turn>model\n")
             val out = Local.generate(ctx, sb.toString()).trim()

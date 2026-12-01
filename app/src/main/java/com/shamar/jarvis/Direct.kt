@@ -10,7 +10,7 @@ import android.provider.AlarmClock
 import org.json.JSONObject
 
 object Direct {
-    val ACTIONS = setOf("alarm", "timer", "call", "sms", "web", "flashlight", "volume")
+    val ACTIONS = setOf("alarm", "timer", "call", "sms", "web", "flashlight", "volume", "remember", "forget", "teach")
     /** Actions that open another app, so the voice session ends afterwards. */
     val EXTERNAL = setOf("call", "sms", "web")
 
@@ -43,6 +43,9 @@ object Direct {
                     else if (!u.startsWith("http")) u = "https://$u"
                     start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(u)))
                 }
+                "remember" -> { Memory.add(o.optString("text")); true }
+                "forget" -> Memory.forget(o.optString("text")) > 0
+                "teach" -> Shortcuts.add(o.optString("text"), o.optString("body"))
                 "flashlight" -> torch(ctx, o.optString("text") != "off")
                 "volume" -> volume(ctx, o.optInt("index", 50))
                 else -> false

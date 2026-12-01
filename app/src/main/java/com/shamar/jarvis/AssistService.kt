@@ -65,6 +65,9 @@ class AssistService : Service() {
         Prefs.init(this)
         History.init(this)
         Local.init(this)
+        Memory.init(this)
+        Shortcuts.init(this)
+        Notes.init(this)
         Brain.init(this)
         val ch = NotificationChannel("jarvis_assist", "Jarvis assistant", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
@@ -168,7 +171,12 @@ class AssistService : Service() {
 
     private fun hasWake(b: Bundle?): Boolean {
         val list = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return false
-        for (t in list) if (WAKE.containsMatchIn(t.lowercase(Locale.US))) return true
+        val name = Prefs.assistantName.trim().lowercase(Locale.US)
+        for (t in list) {
+            val l = t.lowercase(Locale.US)
+            if (WAKE.containsMatchIn(l)) return true
+            if (name.length >= 3 && l.contains(name)) return true
+        }
         return false
     }
 

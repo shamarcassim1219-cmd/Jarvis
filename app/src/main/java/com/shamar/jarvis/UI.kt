@@ -346,6 +346,9 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) Local.import(ctx, uri)
     }
+    val pickNote = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) Notes.import(ctx, uri)
+    }
     val svcPerms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         AssistService.sync(ctx)
     }
@@ -440,6 +443,84 @@ fun SettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                     value = Prefs.model, onValueChange = { Prefs.updateModel(it) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text(tr("Model නම", "Model name")) }
+                )
+            }
+
+            Section("Personalise", Icons.Rounded.Person) {
+                OutlinedTextField(
+                    value = Prefs.assistantName, onValueChange = { Prefs.updateAssistantName(it) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Assistant name") }
+                )
+                OutlinedTextField(
+                    value = Prefs.callMe, onValueChange = { Prefs.updateCallMe(it) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("What should it call you?") }
+                )
+                OutlinedTextField(
+                    value = Prefs.style, onValueChange = { Prefs.updateStyle(it) },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("How should it talk and behave?") }
+                )
+                Text(
+                    "Example: Be funny and brief. Explain things like I'm a beginner. If you change the assistant name, the wake word changes too.",
+                    fontSize = 12.sp, color = cs.onSurfaceVariant
+                )
+            }
+
+            Section("Memory", Icons.Rounded.History) {
+                if (Memory.items.isEmpty()) {
+                    Text(
+                        "Nothing remembered yet. Say: 'Remember that my sister's name is Nimali.'",
+                        fontSize = 13.sp, color = cs.onSurfaceVariant
+                    )
+                }
+                for (m in Memory.items.toList()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(m, modifier = Modifier.weight(1f), fontSize = 14.sp, color = cs.onSurface)
+                        TextButton(onClick = { Memory.remove(m) }) { Text("Delete") }
+                    }
+                }
+                if (Memory.items.isNotEmpty()) {
+                    TextButton(onClick = { Memory.clear() }) { Text("Clear all memory") }
+                }
+            }
+
+            Section("My shortcuts", Icons.Rounded.Settings) {
+                if (Shortcuts.items.isEmpty()) {
+                    Text(
+                        "No shortcuts yet. Say: 'When I say going home, set a timer for 20 minutes.'",
+                        fontSize = 13.sp, color = cs.onSurfaceVariant
+                    )
+                }
+                for (sc in Shortcuts.items.toList()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(sc.trigger + "  →  " + sc.body, modifier = Modifier.weight(1f), fontSize = 14.sp, color = cs.onSurface)
+                        TextButton(onClick = { Shortcuts.remove(sc.trigger) }) { Text("Delete") }
+                    }
+                }
+            }
+
+            Section("Notes (text files)", Icons.Rounded.Language) {
+                val status = if (Notes.busy) "Reading the file…"
+                else if (Notes.names.isEmpty()) "No notes added"
+                else Notes.names.size.toString() + " file(s), " + Notes.totalKb + " KB"
+                Text(status, color = cs.onSurface)
+                if (Notes.error.isNotEmpty()) Text(Notes.error, color = cs.error, fontSize = 12.sp)
+                for (n in Notes.names.toList()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(n, modifier = Modifier.weight(1f), fontSize = 14.sp, color = cs.onSurface)
+                        TextButton(onClick = { Notes.remove(ctx, n) }) { Text("Remove") }
+                    }
+                }
+                Button(
+                    onClick = { pickNote.launch(arrayOf("*/*")) },
+                    enabled = !Notes.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Add a text file (.txt, .md)") }
+                Text(
+                    "Jarvis finds the parts of your files that match your question and answers from them. Only plain text files work (not PDF or Word).",
+                    fontSize = 12.sp, color = cs.onSurfaceVariant
                 )
             }
 

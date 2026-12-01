@@ -26,6 +26,9 @@ class MainActivity : ComponentActivity() {
         Prefs.init(this)
         History.init(this)
         Local.init(this)
+        Memory.init(this)
+        Shortcuts.init(this)
+        Notes.init(this)
         Brain.init(this)
         if (Prefs.wake || Prefs.bubble) AssistService.sync(this)
         setContent {
